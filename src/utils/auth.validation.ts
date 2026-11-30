@@ -35,6 +35,7 @@ const productFieldsSchema = z.object({
     }),
   price: z.coerce.number().positive('Price must be greater than zero'),
   desc: z.string().nullable().optional(),
+  catalogId: z.string().uuid('Invalid catalog ID').nullable().optional(),
 });
 
 export const createProductSchema = productFieldsSchema;
@@ -48,4 +49,54 @@ export const updateProductSchema = productFieldsSchema.partial()
 
 export const productIdSchema = z.object({
   id: z.string().uuid('Invalid product ID'),
+});
+
+export const deleteProductImageSchema = z.object({
+  imageUrl: z.string().url('Valid image URL is required'),
+});
+
+export const catalogIdSchema = z.object({
+  id: z.string().uuid('Invalid catalog ID'),
+});
+
+const catalogFieldsSchema = z.object({
+  name: z.string().trim().min(1, 'Catalog name is required'),
+  desc: z.string().nullable().optional(),
+});
+
+export const createCatalogSchema = catalogFieldsSchema;
+export type CreateCatalogInput = z.infer<typeof createCatalogSchema>;
+
+export const updateCatalogSchema = catalogFieldsSchema
+  .partial()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'Provide at least one field to update',
+  });
+
+export const statusTargetSchema = z.object({
+  type: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .refine(
+      (val) => ['product', 'products', 'catalog', 'catalogs'].includes(val),
+      { message: 'Type must be product or catalog' }
+    )
+    .transform((val) =>
+      (val.startsWith('catalog') ? 'catalog' : 'product') as
+        | 'product'
+        | 'catalog'
+    ),
+  id: z.string().uuid('Invalid ID'),
+});
+
+export const statusUpdateSchema = z.object({
+  status: z
+    .preprocess(
+      (val) => (typeof val === 'string' ? val.trim().toUpperCase() : val),
+      z.enum(['ACTIVE', 'DISABLED'], {
+        message: 'Status must be ACTIVE or DISABLED',
+      })
+    )
+    .default('DISABLED'),
 });
