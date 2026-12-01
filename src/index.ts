@@ -52,7 +52,7 @@ app.use('/api/v1/admin', adminRoutes);
 app.use('/api/v1', userRoutes);
 
 app.get('/', (req, res) => {
-  res.status(200).json({message: "the app is on"})
+  res.status(200).json({message: "HLSI backend is live 🎂"})
 });
 const PORT = process.env.PORT || 3000;
 
