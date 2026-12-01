@@ -102,6 +102,28 @@ npm run dev
 
 The server listens on port `3000` unless `PORT` is set. The root route (`/`) returns a simple service status response.
 
+## Deploy on Render
+
+This repository includes a `render.yaml` Blueprint. In Render, create a new Blueprint service from this repository. It uses:
+
+```text
+Build command: npm run render-build
+Start command: npm start
+```
+
+The build command installs locked dependencies, generates Prisma Client, compiles TypeScript, and applies committed Prisma migrations. Set these Render environment variables before the first deploy:
+
+```text
+DATABASE_URL
+JWT_SECRET
+SUPABASE_URL
+SUPABASE_SERVICE_ROLE_KEY
+SUPABASE_BUCKET
+CORS_ORIGINS
+```
+
+Render supplies `PORT` automatically. Set `CORS_ORIGINS` to the comma-separated URL(s) of the frontend(s) allowed to call this API.
+
 ## API documentation and routes
 
 With the server running, open [http://localhost:3000/api-docs](http://localhost:3000/api-docs) for interactive Swagger documentation. The raw OpenAPI document is available at `/api-docs.json`.
