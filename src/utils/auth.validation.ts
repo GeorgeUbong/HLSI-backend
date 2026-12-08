@@ -58,6 +58,7 @@ export const updateProductSchema = productFieldsSchema
   .omit({ images: true })
   .partial()
   .extend({
+    images: imageUrlListSchema,
     removeImages: imageUrlListSchema,
   })
   .refine(

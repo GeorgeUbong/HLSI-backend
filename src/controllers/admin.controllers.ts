@@ -240,7 +240,14 @@ export const updateProduct = async (req: Request, res: Response) => {
       });
     }
 
-    const { name, price, desc, catalogId, removeImages } = validation.data;
+    const {
+      name,
+      images,
+      price,
+      desc,
+      catalogId,
+      removeImages,
+    } = validation.data;
     const files = (req.files as Express.Multer.File[] | undefined) ?? [];
 
     if (catalogId && !(await catalogExists(catalogId))) {
@@ -292,10 +299,11 @@ export const updateProduct = async (req: Request, res: Response) => {
       }
     }
 
-    const imagesChanged = toRemove.length > 0 || newUrls.length > 0;
+    const imagesToAdd = [...(images ?? []), ...newUrls];
+    const imagesChanged = toRemove.length > 0 || imagesToAdd.length > 0;
     const finalImages = [
       ...existingProduct.images.filter((img) => !toRemove.includes(img)),
-      ...newUrls,
+      ...imagesToAdd,
     ];
 
     const updatedProduct = await prisma.product.update({

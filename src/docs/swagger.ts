@@ -224,6 +224,12 @@ export const swaggerSpec = {
             minLength: 1,
             example: 'Updated Headphones',
           },
+          images: {
+            type: 'array',
+            items: { type: 'string', format: 'uri' },
+            description: 'Image URLs to add to the product.',
+            example: ['https://example.com/headphones-new.jpg'],
+          },
           price: {
             type: 'number',
             exclusiveMinimum: 0,
@@ -1008,18 +1014,21 @@ export const swaggerSpec = {
             },
             'multipart/form-data': {
               schema: {
-                allOf: [
-                  { $ref: '#/components/schemas/UpdateProductRequest' },
-                  {
-                    type: 'object',
-                    properties: {
-                      images: {
-                        type: 'array',
-                        items: { type: 'string', format: 'binary' },
-                      },
-                    },
+                type: 'object',
+                properties: {
+                  name: { type: 'string' },
+                  price: { type: 'number', exclusiveMinimum: 0 },
+                  desc: { type: 'string', nullable: true },
+                  catalogId: { type: 'string', format: 'uuid' },
+                  removeImages: {
+                    type: 'array',
+                    items: { type: 'string', format: 'uri' },
                   },
-                ],
+                  images: {
+                    type: 'array',
+                    items: { type: 'string', format: 'binary' },
+                  },
+                },
               },
             },
           },
