@@ -60,11 +60,7 @@ export const updateProductSchema = productFieldsSchema
   .extend({
     images: imageUrlListSchema,
     removeImages: imageUrlListSchema,
-  })
-  .refine(
-    (data) => Object.keys(data).length > 0,
-    { message: 'Provide at least one field to update' }
-  );
+  });
 
 export const productIdSchema = z.object({
   id: z.string().uuid('Invalid product ID'),

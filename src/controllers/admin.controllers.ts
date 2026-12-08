@@ -221,7 +221,8 @@ export const updateProduct = async (req: Request, res: Response) => {
 
     const { id } = idValidation.data;
 
-    const validation = updateProductSchema.safeParse(req.body);
+    const files = (req.files as Express.Multer.File[] | undefined) ?? [];
+    const validation = updateProductSchema.safeParse(req.body ?? {});
 
     if (!validation.success) {
       return res.status(400).json({
@@ -248,7 +249,24 @@ export const updateProduct = async (req: Request, res: Response) => {
       catalogId,
       removeImages,
     } = validation.data;
-    const files = (req.files as Express.Multer.File[] | undefined) ?? [];
+
+    const hasProductChanges =
+      name !== undefined ||
+      price !== undefined ||
+      desc !== undefined ||
+      catalogId !== undefined ||
+      Boolean(images?.length) ||
+      Boolean(removeImages?.length) ||
+      files.length > 0;
+
+    if (!hasProductChanges) {
+      return res.status(400).json({
+        message: 'Validation failed',
+        errors: {
+          _form: ['Provide at least one field or image file to update'],
+        },
+      });
+    }
 
     if (catalogId && !(await catalogExists(catalogId))) {
       return res.status(404).json({
