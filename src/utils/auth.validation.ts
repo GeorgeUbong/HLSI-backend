@@ -35,13 +35,31 @@ const productFieldsSchema = z.object({
     }),
   price: z.coerce.number().positive('Price must be greater than zero'),
   desc: z.string().nullable().optional(),
-  catalogId: z.string().uuid('Invalid catalog ID').nullable().optional(),
+  catalogId: z.string().uuid('Invalid catalog ID'),
 });
 
 export const createProductSchema = productFieldsSchema;
 export type CreateProductInput = z.infer<typeof createProductSchema>;
 
-export const updateProductSchema = productFieldsSchema.partial()
+const imageUrlListSchema = z.preprocess((value) => {
+  if (typeof value !== 'string') return value;
+
+  const trimmed = value.trim();
+  if (!trimmed) return [];
+
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return [trimmed];
+  }
+}, z.array(z.string().url('Valid image URL is required')).optional());
+
+export const updateProductSchema = productFieldsSchema
+  .omit({ images: true })
+  .partial()
+  .extend({
+    removeImages: imageUrlListSchema,
+  })
   .refine(
     (data) => Object.keys(data).length > 0,
     { message: 'Provide at least one field to update' }
@@ -49,10 +67,6 @@ export const updateProductSchema = productFieldsSchema.partial()
 
 export const productIdSchema = z.object({
   id: z.string().uuid('Invalid product ID'),
-});
-
-export const deleteProductImageSchema = z.object({
-  imageUrl: z.string().url('Valid image URL is required'),
 });
 
 export const catalogIdSchema = z.object({

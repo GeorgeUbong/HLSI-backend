@@ -33,9 +33,9 @@ model Product {
   desc      String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-  catalogId String?
+  catalogId String
   status    Status   @default(ACTIVE)
-  catalog   Catalog? @relation(fields: [catalogId], references: [id])
+  catalog   Catalog  @relation(fields: [catalogId], references: [id], onDelete: Cascade)
 
   @@index([catalogId])
 }

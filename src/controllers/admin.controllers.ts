@@ -1,4 +1,3 @@
-
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { Request, Response } from 'express';
@@ -15,7 +14,6 @@ import {
   createProductSchema,
   updateProductSchema,
   productIdSchema,
-  deleteProductImageSchema,
   catalogIdSchema,
   createCatalogSchema,
   updateCatalogSchema,
@@ -108,9 +106,11 @@ const removeStorageImages = async (urls: string[]): Promise<void> => {
   }
 };
 
-//CREATE PRODUCT
-
+//CREATE PRODUCT (optionally with image files)
 export const createProduct = async (req: Request, res: Response) => {
+  let createdProductId: string | null = null;
+  let uploadedPaths: string[] = [];
+
   try {
     // Validate request body
     const validation = createProductSchema.safeParse(req.body);
@@ -123,6 +123,7 @@ export const createProduct = async (req: Request, res: Response) => {
     }
 
     const { name, images, price, desc, catalogId } = validation.data;
+    const files = (req.files as Express.Multer.File[] | undefined) ?? [];
 
     if (catalogId && !(await catalogExists(catalogId))) {
       return res.status(404).json({
@@ -131,15 +132,54 @@ export const createProduct = async (req: Request, res: Response) => {
     }
 
     // Create product
-    const product = await prisma.product.create({
+    let product = await prisma.product.create({
       data: {
         name,
         images: images ?? [],
         price,
         desc,
-        ...(catalogId !== undefined && { catalogId }),
+        catalogId,
       },
     });
+    createdProductId = product.id;
+
+    // Upload image files (if any)
+    if (files.length > 0) {
+      const bucket = getSupabaseBucket();
+      const publicUrls: string[] = [];
+
+      for (const file of files) {
+        const ext = path.extname(file.originalname);
+        const storagePath = `${product.id}/${crypto.randomUUID()}${ext}`;
+
+        const { error } = await supabase.storage
+          .from(bucket)
+          .upload(storagePath, file.buffer, {
+            contentType: file.mimetype,
+            upsert: false,
+          });
+
+        if (error) {
+          throw new Error(`Image upload failed: ${error.message}`);
+        }
+
+        uploadedPaths.push(storagePath);
+
+        const { data: publicUrlData } = supabase.storage
+          .from(bucket)
+          .getPublicUrl(storagePath);
+        publicUrls.push(publicUrlData.publicUrl);
+      }
+
+      product = await prisma.product.update({
+        where: { id: product.id },
+        data: {
+          images: {
+            push: publicUrls,
+          },
+        },
+      });
+    }
 
     return res.status(201).json({
       message: 'Product created successfully',
@@ -147,6 +187,16 @@ export const createProduct = async (req: Request, res: Response) => {
     });
 
   } catch (error) {
+    // Roll back: remove uploaded files and the half-created product
+    if (uploadedPaths.length > 0) {
+      await supabase.storage.from(getSupabaseBucket()).remove(uploadedPaths);
+    }
+    if (createdProductId) {
+      await prisma.product
+        .delete({ where: { id: createdProductId } })
+        .catch(() => undefined);
+    }
+
     console.error('Create product error:', error);
 
     return res.status(500).json({
@@ -155,8 +205,10 @@ export const createProduct = async (req: Request, res: Response) => {
   }
 };
 
-//UPDATE PRODUCT
+//UPDATE PRODUCT (fields + add images via files + remove images via removeImages)
 export const updateProduct = async (req: Request, res: Response) => {
+  let uploadedPaths: string[] = [];
+
   try {
     const idValidation = productIdSchema.safeParse(req.params);
 
@@ -188,7 +240,8 @@ export const updateProduct = async (req: Request, res: Response) => {
       });
     }
 
-    const { name, images, price, desc, catalogId } = validation.data;
+    const { name, price, desc, catalogId, removeImages } = validation.data;
+    const files = (req.files as Express.Multer.File[] | undefined) ?? [];
 
     if (catalogId && !(await catalogExists(catalogId))) {
       return res.status(404).json({
@@ -196,23 +249,68 @@ export const updateProduct = async (req: Request, res: Response) => {
       });
     }
 
+    // Every image to remove must belong to this product
+    const toRemove = removeImages ?? [];
+    const missing = toRemove.filter(
+      (url) => !existingProduct.images.includes(url)
+    );
+
+    if (missing.length > 0) {
+      return res.status(404).json({
+        message: 'Image not found on product',
+        images: missing,
+      });
+    }
+
+    // Upload new files first so a failure leaves the product untouched
+    const newUrls: string[] = [];
+
+    if (files.length > 0) {
+      const bucket = getSupabaseBucket();
+
+      for (const file of files) {
+        const ext = path.extname(file.originalname);
+        const storagePath = `${id}/${crypto.randomUUID()}${ext}`;
+
+        const { error } = await supabase.storage
+          .from(bucket)
+          .upload(storagePath, file.buffer, {
+            contentType: file.mimetype,
+            upsert: false,
+          });
+
+        if (error) {
+          throw new Error(`Image upload failed: ${error.message}`);
+        }
+
+        uploadedPaths.push(storagePath);
+
+        const { data: publicUrlData } = supabase.storage
+          .from(bucket)
+          .getPublicUrl(storagePath);
+        newUrls.push(publicUrlData.publicUrl);
+      }
+    }
+
+    const imagesChanged = toRemove.length > 0 || newUrls.length > 0;
+    const finalImages = [
+      ...existingProduct.images.filter((img) => !toRemove.includes(img)),
+      ...newUrls,
+    ];
+
     const updatedProduct = await prisma.product.update({
       where: { id },
       data: {
         ...(name !== undefined && { name }),
-        ...(images !== undefined && { images }),
         ...(price !== undefined && { price }),
         ...(desc !== undefined && { desc }),
         ...(catalogId !== undefined && { catalogId }),
+        ...(imagesChanged && { images: finalImages }),
       },
     });
 
-    if (images !== undefined) {
-      const removedImages = existingProduct.images.filter(
-        (img) => !images.includes(img)
-      );
-      await removeStorageImages(removedImages);
-    }
+    // Only delete from storage once the DB update has succeeded
+    await removeStorageImages(toRemove);
 
     return res.status(200).json({
       message: 'Product updated successfully',
@@ -220,6 +318,11 @@ export const updateProduct = async (req: Request, res: Response) => {
     });
 
   } catch (error) {
+    // Roll back any files uploaded during this request
+    if (uploadedPaths.length > 0) {
+      await supabase.storage.from(getSupabaseBucket()).remove(uploadedPaths);
+    }
+
     console.error('Update product error:', error);
 
     return res.status(500).json({
@@ -230,7 +333,7 @@ export const updateProduct = async (req: Request, res: Response) => {
 
 
 
-//DELETE PRODUCT
+//DELETE PRODUCT (also removes its images from storage)
 export const deleteProduct = async (req: Request, res: Response) => {
   try {
     const validation = productIdSchema.safeParse(req.params);
@@ -271,162 +374,6 @@ export const deleteProduct = async (req: Request, res: Response) => {
 
     return res.status(500).json({
       message: 'Failed to delete product',
-    });
-  }
-};
-
-// UPLOAD PRODUCT IMAGES
-export const uploadProductImages = async (req: Request, res: Response) => {
-  try {
-    const idValidation = productIdSchema.safeParse(req.params);
-
-    if (!idValidation.success) {
-      return res.status(400).json({
-        message: 'Validation failed',
-        errors: idValidation.error.flatten().fieldErrors,
-      });
-    }
-
-    const files = req.files as Express.Multer.File[] | undefined;
-
-    if (!files || files.length === 0) {
-      return res.status(400).json({
-        message: 'At least one image file is required',
-      });
-    }
-
-    const { id } = idValidation.data;
-
-    const existingProduct = await prisma.product.findUnique({
-      where: { id },
-    });
-
-    if (!existingProduct) {
-      return res.status(404).json({
-        message: 'Product not found',
-      });
-    }
-
-    const bucket = getSupabaseBucket();
-    const uploadedPaths: string[] = [];
-    const publicUrls: string[] = [];
-
-    for (const file of files) {
-      const ext = path.extname(file.originalname);
-      const storagePath = `${id}/${crypto.randomUUID()}${ext}`;
-
-      const { error } = await supabase.storage
-        .from(bucket)
-        .upload(storagePath, file.buffer, {
-          contentType: file.mimetype,
-          upsert: false,
-        });
-
-      if (error) {
-        if (uploadedPaths.length > 0) {
-          await supabase.storage.from(bucket).remove(uploadedPaths);
-        }
-        return res.status(500).json({
-          message: 'Failed to upload image to storage',
-        });
-      }
-
-      uploadedPaths.push(storagePath);
-
-      const { data: publicUrlData } = supabase.storage
-        .from(bucket)
-        .getPublicUrl(storagePath);
-      publicUrls.push(publicUrlData.publicUrl);
-    }
-
-    try {
-      const updatedProduct = await prisma.product.update({
-        where: { id },
-        data: {
-          images: {
-            push: publicUrls,
-          },
-        },
-      });
-
-      return res.status(200).json({
-        message: 'Images uploaded successfully',
-        images: publicUrls,
-        product: updatedProduct,
-      });
-    } catch (dbError) {
-      if (uploadedPaths.length > 0) {
-        await supabase.storage.from(bucket).remove(uploadedPaths);
-      }
-      throw dbError;
-    }
-  } catch (error) {
-    console.error('Upload product images error:', error);
-
-    return res.status(500).json({
-      message: 'Failed to upload product images',
-    });
-  }
-};
-
-// DELETE PRODUCT IMAGE
-export const deleteProductImage = async (req: Request, res: Response) => {
-  try {
-    const idValidation = productIdSchema.safeParse(req.params);
-
-    if (!idValidation.success) {
-      return res.status(400).json({
-        message: 'Validation failed',
-        errors: idValidation.error.flatten().fieldErrors,
-      });
-    }
-
-    const bodyValidation = deleteProductImageSchema.safeParse(req.body);
-
-    if (!bodyValidation.success) {
-      return res.status(400).json({
-        message: 'Validation failed',
-        errors: bodyValidation.error.flatten().fieldErrors,
-      });
-    }
-
-    const { id } = idValidation.data;
-    const { imageUrl } = bodyValidation.data;
-
-    const existingProduct = await prisma.product.findUnique({
-      where: { id },
-    });
-
-    if (!existingProduct) {
-      return res.status(404).json({
-        message: 'Product not found',
-      });
-    }
-
-    if (!existingProduct.images.includes(imageUrl)) {
-      return res.status(404).json({
-        message: 'Image not found on product',
-      });
-    }
-
-    await removeStorageImages([imageUrl]);
-
-    const updatedProduct = await prisma.product.update({
-      where: { id },
-      data: {
-        images: existingProduct.images.filter((img) => img !== imageUrl),
-      },
-    });
-
-    return res.status(200).json({
-      message: 'Image deleted successfully',
-      product: updatedProduct,
-    });
-  } catch (error) {
-    console.error('Delete product image error:', error);
-
-    return res.status(500).json({
-      message: 'Failed to delete product image',
     });
   }
 };
@@ -700,6 +647,11 @@ export const deleteCatalog = async (req: Request, res: Response) => {
 
     const existingCatalog = await prisma.catalog.findUnique({
       where: { id },
+      include: {
+        products: {
+          select: { images: true },
+        },
+      },
     });
 
     if (!existingCatalog) {
@@ -712,6 +664,10 @@ export const deleteCatalog = async (req: Request, res: Response) => {
       where: { id },
     });
 
+    await removeStorageImages(
+      existingCatalog.products.flatMap((product) => product.images)
+    );
+
     return res.status(200).json({
       message: 'Catalog deleted successfully',
     });
@@ -723,4 +679,3 @@ export const deleteCatalog = async (req: Request, res: Response) => {
     });
   }
 };
-

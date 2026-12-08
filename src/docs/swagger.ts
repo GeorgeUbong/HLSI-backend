@@ -65,7 +65,6 @@ export const swaggerSpec = {
           catalogId: {
             type: 'string',
             format: 'uuid',
-            nullable: true,
           },
           createdAt: {
             type: 'string',
@@ -185,7 +184,7 @@ export const swaggerSpec = {
       },
       CreateProductRequest: {
         type: 'object',
-        required: ['name', 'price'],
+        required: ['name', 'price', 'catalogId'],
         properties: {
           name: {
             type: 'string',
@@ -213,7 +212,6 @@ export const swaggerSpec = {
           catalogId: {
             type: 'string',
             format: 'uuid',
-            nullable: true,
           },
         },
       },
@@ -225,14 +223,6 @@ export const swaggerSpec = {
             type: 'string',
             minLength: 1,
             example: 'Updated Headphones',
-          },
-          images: {
-            oneOf: [
-              { type: 'string' },
-              { type: 'array', items: { type: 'string' } },
-            ],
-            nullable: true,
-            example: ['https://example.com/headphones-v2.jpg'],
           },
           price: {
             type: 'number',
@@ -247,7 +237,11 @@ export const swaggerSpec = {
           catalogId: {
             type: 'string',
             format: 'uuid',
-            nullable: true,
+          },
+          removeImages: {
+            type: 'array',
+            items: { type: 'string', format: 'uri' },
+            description: 'Existing product image URLs to remove.',
           },
         },
       },
@@ -921,6 +915,22 @@ export const swaggerSpec = {
             'application/json': {
               schema: { $ref: '#/components/schemas/CreateProductRequest' },
             },
+            'multipart/form-data': {
+              schema: {
+                type: 'object',
+                required: ['name', 'price', 'catalogId'],
+                properties: {
+                  name: { type: 'string' },
+                  price: { type: 'number', exclusiveMinimum: 0 },
+                  desc: { type: 'string', nullable: true },
+                  catalogId: { type: 'string', format: 'uuid' },
+                  images: {
+                    type: 'array',
+                    items: { type: 'string', format: 'binary' },
+                  },
+                },
+              },
+            },
           },
         },
         responses: {
@@ -995,6 +1005,22 @@ export const swaggerSpec = {
           content: {
             'application/json': {
               schema: { $ref: '#/components/schemas/UpdateProductRequest' },
+            },
+            'multipart/form-data': {
+              schema: {
+                allOf: [
+                  { $ref: '#/components/schemas/UpdateProductRequest' },
+                  {
+                    type: 'object',
+                    properties: {
+                      images: {
+                        type: 'array',
+                        items: { type: 'string', format: 'binary' },
+                      },
+                    },
+                  },
+                ],
+              },
             },
           },
         },
@@ -1122,195 +1148,6 @@ export const swaggerSpec = {
           },
           '500': {
             description: 'Failed to delete product',
-            content: {
-              'application/json': {
-                schema: { $ref: '#/components/schemas/MessageResponse' },
-              },
-            },
-          },
-        },
-      },
-    },
-    '/api/v1/admin/{id}/images': {
-      post: {
-        tags: ['Admin'],
-        summary: 'Upload product images to Supabase Storage',
-        security: [{ bearerAuth: [] }],
-        parameters: [
-          {
-            name: 'id',
-            in: 'path',
-            required: true,
-            description: 'Product UUID',
-            schema: { type: 'string', format: 'uuid' },
-          },
-        ],
-        requestBody: {
-          required: true,
-          content: {
-            'multipart/form-data': {
-              schema: {
-                type: 'object',
-                required: ['images'],
-                properties: {
-                  images: {
-                    type: 'array',
-                    items: {
-                      type: 'string',
-                      format: 'binary',
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-        responses: {
-          '200': {
-            description: 'Images uploaded successfully',
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  properties: {
-                    message: {
-                      type: 'string',
-                      example: 'Images uploaded successfully',
-                    },
-                    images: {
-                      type: 'array',
-                      items: { type: 'string' },
-                    },
-                    product: { $ref: '#/components/schemas/Product' },
-                  },
-                },
-              },
-            },
-          },
-          '400': {
-            description: 'Validation or file upload error',
-            content: {
-              'application/json': {
-                schema: { $ref: '#/components/schemas/MessageResponse' },
-              },
-            },
-          },
-          '401': {
-            description: 'Authentication token is required',
-            content: {
-              'application/json': {
-                schema: { $ref: '#/components/schemas/MessageResponse' },
-              },
-            },
-          },
-          '403': {
-            description: 'Invalid or expired token',
-            content: {
-              'application/json': {
-                schema: { $ref: '#/components/schemas/MessageResponse' },
-              },
-            },
-          },
-          '404': {
-            description: 'Product not found',
-            content: {
-              'application/json': {
-                schema: { $ref: '#/components/schemas/MessageResponse' },
-              },
-            },
-          },
-          '500': {
-            description: 'Failed to upload product images',
-            content: {
-              'application/json': {
-                schema: { $ref: '#/components/schemas/MessageResponse' },
-              },
-            },
-          },
-        },
-      },
-      delete: {
-        tags: ['Admin'],
-        summary: 'Delete a product image from Supabase Storage',
-        security: [{ bearerAuth: [] }],
-        parameters: [
-          {
-            name: 'id',
-            in: 'path',
-            required: true,
-            description: 'Product UUID',
-            schema: { type: 'string', format: 'uuid' },
-          },
-        ],
-        requestBody: {
-          required: true,
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                required: ['imageUrl'],
-                properties: {
-                  imageUrl: {
-                    type: 'string',
-                    format: 'uri',
-                  },
-                },
-              },
-            },
-          },
-        },
-        responses: {
-          '200': {
-            description: 'Image deleted successfully',
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  properties: {
-                    message: {
-                      type: 'string',
-                      example: 'Image deleted successfully',
-                    },
-                    product: { $ref: '#/components/schemas/Product' },
-                  },
-                },
-              },
-            },
-          },
-          '400': {
-            description: 'Validation failed',
-            content: {
-              'application/json': {
-                schema: { $ref: '#/components/schemas/ValidationErrorResponse' },
-              },
-            },
-          },
-          '401': {
-            description: 'Authentication token is required',
-            content: {
-              'application/json': {
-                schema: { $ref: '#/components/schemas/MessageResponse' },
-              },
-            },
-          },
-          '403': {
-            description: 'Invalid or expired token',
-            content: {
-              'application/json': {
-                schema: { $ref: '#/components/schemas/MessageResponse' },
-              },
-            },
-          },
-          '404': {
-            description: 'Product or image not found',
-            content: {
-              'application/json': {
-                schema: { $ref: '#/components/schemas/MessageResponse' },
-              },
-            },
-          },
-          '500': {
-            description: 'Failed to delete product image',
             content: {
               'application/json': {
                 schema: { $ref: '#/components/schemas/MessageResponse' },

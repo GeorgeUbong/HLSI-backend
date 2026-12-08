@@ -5,14 +5,12 @@ import {
   createProduct,
   deleteCatalog,
   deleteProduct,
-  deleteProductImage,
   getCatalog,
   getInventoryStats,
   login,
   updateCatalog,
   updateProduct,
   updateStatus,
-  uploadProductImages,
 } from '../controllers/admin.controllers';
 import { authenticateToken } from '../middlewares/app.middlewares';
 import { uploadProductImagesMiddleware } from '../middlewares/upload.middleware';
@@ -30,18 +28,17 @@ router.put('/catalogs/:id', authenticateToken, updateCatalog);
 router.delete('/catalogs/:id', authenticateToken, deleteCatalog);
 
 router.post(
-    '/create',
-    authenticateToken,
-    createProduct
-);
-router.post(
-  '/:id/images',
+  '/create',
   authenticateToken,
   uploadProductImagesMiddleware,
-  uploadProductImages
+  createProduct
 );
-router.delete('/:id/images', authenticateToken, deleteProductImage);
-router.put('/:id', authenticateToken, updateProduct); //update product
+router.put(
+  '/:id',
+  authenticateToken,
+  uploadProductImagesMiddleware,
+  updateProduct
+);
 router.patch('/:type/:id/status', authenticateToken, updateStatus);
 router.delete('/:id', authenticateToken, deleteProduct);
 

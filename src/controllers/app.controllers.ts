@@ -8,10 +8,7 @@ export const getProducts = async (req: Request, res: Response) => {
     const products = await prisma.product.findMany({
       where: {
         status: 'ACTIVE',
-        OR: [
-          { catalogId: null },
-          { catalog: { status: 'ACTIVE' } },
-        ],
+        catalog: { status: 'ACTIVE' },
       },
       orderBy: {
         createdAt: 'desc',
