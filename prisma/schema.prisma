@@ -1,8 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
   provider = "prisma-client"
   output   = "../generated/prisma"
@@ -15,14 +10,9 @@ datasource db {
 model User {
   id        String   @id @default(uuid())
   email     String   @unique
-  password  String   
+  password  String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-}
-
-enum Status {
-  ACTIVE
-  DISABLED
 }
 
 model Catalog {
@@ -30,24 +20,27 @@ model Catalog {
   name      String
   desc      String?
   status    Status    @default(ACTIVE)
-  products  Product[]
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
+  products  Product[]
 }
 
 model Product {
   id        String   @id @default(uuid())
   images    String[] @default([])
   name      String
-  price     Decimal  @db.Decimal(10, 2) // Decimal prevents floating-point rounding errors
+  price     Decimal  @db.Decimal(10, 2)
   desc      String?
-  status    Status   @default(ACTIVE)
-  catalogId String?
-  catalog   Catalog? @relation(fields: [catalogId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  catalogId String?
+  status    Status   @default(ACTIVE)
+  catalog   Catalog? @relation(fields: [catalogId], references: [id])
 
   @@index([catalogId])
 }
 
-
+enum Status {
+  ACTIVE
+  DISABLED
+}
